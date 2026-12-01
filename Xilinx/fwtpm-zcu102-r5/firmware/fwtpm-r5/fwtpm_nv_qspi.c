@@ -1,14 +1,15 @@
 /* fwtpm_nv_qspi.c
  *
- * FWTPM_NV_HAL implementation backed by ZCU102 dual-stacked QSPI flash
- * (MT25QU512) using the Xilinx XQspiPsu driver. The R5 owns a 64 KB
+ * FWTPM_NV_HAL implementation backed by ZCU102 dual-parallel QSPI flash
+ * (MT25QU pair) using the Xilinx XQspiPsu driver. The R5 owns a 64 KB
  * region (ZCU102_FWTPM_NV_QSPI_SIZE) at ZCU102_FWTPM_NV_QSPI_OFFSET;
  * the Linux DTS must mark this partition as off-limits.
  *
  * Read/write/erase are passthroughs to XQspiPsu_PolledTransfer with
  * standard 4-byte-address commands (FAST_READ_4B, PP_4B, SE_4B). The
- * fwTPM upper layers handle the TLV journal -- this HAL is a flat
- * sector-aligned read/write/erase store.
+ * fwTPM upper layers handle the TLV journal in append-only mode
+ * (WOLFTPM_FWTPM_NV_APPEND_ONLY): NOR cells only program 1 -> 0, so
+ * write() is only called on erased cells and erase() is whole-sector.
  *
  * Copyright (C) 2006-2026 wolfSSL Inc.
  *
@@ -28,6 +29,7 @@
 #include <wolftpm/fwtpm/fwtpm_nv.h>
 
 #include <xqspipsu.h>
+#include <xil_io.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -37,18 +39,21 @@
  * ring -- hang-safe here, unlike newlib printf(). */
 
 /* ------------------------------------------------------------------ */
-/* QSPI commands (Micron MT25QU512 4-byte address mode)               */
+/* QSPI commands (Micron MT25QU, 4-byte address opcodes)               */
 /* ------------------------------------------------------------------ */
 #define QSPI_CMD_FAST_READ_4B      0x0CU
 #define QSPI_CMD_PAGE_PROGRAM_4B   0x12U
 #define QSPI_CMD_SECTOR_ERASE_4B   0xDCU
 #define QSPI_CMD_WRITE_ENABLE      0x06U
 #define QSPI_CMD_READ_STATUS       0x05U
-#define QSPI_CMD_ENTER_4B          0xB7U
+#define QSPI_CMD_READ_ID           0x9FU
 
 #define QSPI_PAGE_SIZE             256U
 #define QSPI_SECTOR_SIZE           65536U
 #define QSPI_STATUS_WIP            0x01U  /* Write-in-progress */
+
+#define CRL_APB_QSPI_REF_CTRL      0xFF5E0068U
+#define CRL_APB_QSPI_REF_CLKACT    0x01000000U
 
 /* ------------------------------------------------------------------ */
 /* Driver instance                                                    */
@@ -64,21 +69,23 @@ static int qspi_wait_done(void)
     int rc;
     int spin = 0;
 
-    msg[0].TxBfrPtr = &cmd;
-    msg[0].RxBfrPtr = NULL;
-    msg[0].ByteCount = 1;
-    msg[0].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
-    msg[0].Flags = XQSPIPSU_MSG_FLAG_TX;
-    msg[1].TxBfrPtr = NULL;
-    msg[1].RxBfrPtr = &status;
-    msg[1].ByteCount = 1;
-    msg[1].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
-    msg[1].Flags = XQSPIPSU_MSG_FLAG_RX;
-
     /* Bound the WIP spin so a stuck flash returns a real error up to
      * FWTPM_ProcessCommand instead of corrupting the journal. ~100k
      * polls covers worst-case sector erase (~1s @ MT25QU512). */
     do {
+        /* XQspiPsu_PolledTransfer advances TxBfrPtr/RxBfrPtr in the
+         * message, so the pair is rebuilt for every poll. */
+        memset(msg, 0, sizeof(msg));
+        msg[0].TxBfrPtr = &cmd;
+        msg[0].RxBfrPtr = NULL;
+        msg[0].ByteCount = 1;
+        msg[0].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
+        msg[0].Flags = XQSPIPSU_MSG_FLAG_TX;
+        msg[1].TxBfrPtr = NULL;
+        msg[1].RxBfrPtr = &status;
+        msg[1].ByteCount = 1;
+        msg[1].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
+        msg[1].Flags = XQSPIPSU_MSG_FLAG_RX;
         rc = XQspiPsu_PolledTransfer(&g_qspi, msg, 2);
         if (rc != XST_SUCCESS) {
             return rc;
@@ -103,22 +110,13 @@ static int qspi_write_enable(void)
     return XQspiPsu_PolledTransfer(&g_qspi, &msg, 1);
 }
 
-/* Select the stacked die for an absolute flash address and return the
- * die-relative address to place in the command bytes. The pair is
- * dual-STACKED (two MT25QU512, 64 MiB each, sharing one bus): the lower
- * die covers 0..SINGLE-1 and the upper die covers SINGLE..2*SINGLE-1.
- * In stacked mode both dies sit on the lower bus and are picked apart
- * by chip-select, so BUS stays LOWER and only CS toggles. The fwTPM NV
- * region (ZCU102_FWTPM_NV_QSPI_OFFSET) lies wholly in the upper die.
- * Every command must call this first so write-enable, program, erase
- * and status polls all target the same die. */
+/* Select the flash device and return the address to place in the
+ * command bytes. The ZCU102 pair is dual-PARALLEL (two MT25QU, one
+ * per bus, data striped across both by the boot loaders and Linux).
+ * The NV region uses the lower device only, addressed as a plain
+ * single flash, so every command goes to CS_LOWER on BUS_LOWER. */
 static uint32_t qspi_select_addr(uint32_t addr)
 {
-    if (addr >= ZCU102_QSPI_SINGLE_FLASH_SIZE) {
-        XQspiPsu_SelectFlash(&g_qspi, XQSPIPSU_SELECT_FLASH_CS_UPPER,
-                              XQSPIPSU_SELECT_FLASH_BUS_LOWER);
-        return addr - ZCU102_QSPI_SINGLE_FLASH_SIZE;
-    }
     XQspiPsu_SelectFlash(&g_qspi, XQSPIPSU_SELECT_FLASH_CS_LOWER,
                           XQSPIPSU_SELECT_FLASH_BUS_LOWER);
     return addr;
@@ -197,8 +195,8 @@ static int nv_qspi_write(void* halCtx, word32 offset, const byte* buf,
             chunk = remaining;
         }
 
-        /* Select the stacked die first so write-enable, program and
-         * the WIP status poll all target the same die. */
+        /* Select the device first so write-enable, program and the WIP
+         * status poll all target it. */
         addr = qspi_select_addr(abs_addr);
         rc = qspi_write_enable();
         if (rc != XST_SUCCESS) return rc;
@@ -282,26 +280,26 @@ static int nv_qspi_erase(void* halCtx, word32 offset, word32 size)
 }
 
 /* ------------------------------------------------------------------ */
-/* Init: configure XQspiPsu and enter 4-byte address mode             */
+/* Init: configure XQspiPsu and check the flash answers                */
 /* ------------------------------------------------------------------ */
 /* Outbyte-backed trace breadcrumbs. newlib printf()/stdio is unsafe on
  * this build (not wired up; it hangs at the first call), so logging here
  * goes through outbyte() -- qspi_emit() for breadcrumbs and xil_printf()
  * for the rare value-carrying error. Each step is bracketed so a hang in
  * XQspiPsu_* is observable in the trace ring instead of a silent
- * _data_abort spin. The order A..F documents the empirical hang point
- * seen during bring-up: with &qspi { status = "disabled" } in DTS,
- * PMUFW power-gates the QSPI controller and XQspiPsu_PolledTransfer at
- * step E never completes -- which is why qspi init issues an EEMI
- * PM_REQUEST_NODE for the QSPI node before XQspiPsu_LookupConfig. */
+ * _data_abort spin. With &qspi { status = "disabled" } in DTS the
+ * controller's reference clock is gated, and without the clock enable
+ * in init the first transfer (step E) never completes. */
 extern void outbyte(char c);
 static void qspi_emit(const char *s) { while (*s) outbyte(*s++); }
 
 int zynqmp_r5_nv_qspi_init(FWTPM_NV_HAL* hal)
 {
     XQspiPsu_Config* cfg;
-    XQspiPsu_Msg msg;
+    XQspiPsu_Msg msg[2];
     uint8_t cmd;
+    uint8_t id[3];
+    uint32_t reg;
     int rc;
 
     /* Bring up the QSPI clock + power domain via PMU EEMI before
@@ -317,11 +315,17 @@ int zynqmp_r5_nv_qspi_init(FWTPM_NV_HAL* hal)
         rc = pmu_request_node(PMU_NODE_QSPI);
     }
     if (rc != 0) {
+        /* Not fatal: the controller may already be usable. */
         qspi_emit("qspi: ERR pmu_request_node\r\n");
-        /* Continue anyway -- on a board where PMUFW is permissive or
-         * QSPI is already on, LookupConfig + CfgInitialize may still
-         * succeed. The hang point (step E) is what tells us power
-         * actually reached the controller. */
+    }
+    /* Linux gates the unused QSPI reference clock at late init, the node
+     * request does not restart it, and the stock PMU configuration
+     * refuses PM_CLOCK_ENABLE from RPU0 (XST_PM_NO_ACCESS), so set the
+     * clock-active bit here. */
+    reg = Xil_In32(CRL_APB_QSPI_REF_CTRL);
+    if ((reg & CRL_APB_QSPI_REF_CLKACT) == 0U) {
+        qspi_emit("qspi: enabling ref clock\r\n");
+        Xil_Out32(CRL_APB_QSPI_REF_CTRL, reg | CRL_APB_QSPI_REF_CLKACT);
     }
 
     qspi_emit("qspi: A LookupConfig\r\n");
@@ -338,29 +342,32 @@ int zynqmp_r5_nv_qspi_init(FWTPM_NV_HAL* hal)
     }
     qspi_emit("qspi: C SetClkPrescaler\r\n");
     XQspiPsu_SetClkPrescaler(&g_qspi, XQSPIPSU_CLK_PRESCALE_8);
+    /* Polled IO reads. The driver default is DMA, which does not
+     * complete for an R5 buffer in the remoteproc carveout. */
+    (void)XQspiPsu_SetReadMode(&g_qspi, XQSPIPSU_READMODE_IO);
     qspi_emit("qspi: D SelectFlash\r\n");
-    /* Select the stacked die that owns the NV region (upper die for the
-     * default 0x07FF0000 offset). Subsequent read/write/erase calls
-     * re-select per access, but the WREN + ENTER_4B below must target
-     * the NV die. */
     (void)qspi_select_addr(ZCU102_FWTPM_NV_QSPI_OFFSET);
 
-    qspi_emit("qspi: E write_enable\r\n");
-    /* Enter 4-byte address mode (no-op if already in 4B). */
-    rc = qspi_write_enable();
-    if (rc != XST_SUCCESS) {
-        qspi_emit("qspi: ERR write_enable\r\n");
-        return rc;
+    /* The 4-byte-address opcodes used here need no mode change. Read
+     * the JEDEC ID so a flash that does not answer fails here rather
+     * than in the first erase. */
+    qspi_emit("qspi: E read id\r\n");
+    cmd = QSPI_CMD_READ_ID;
+    memset(msg, 0, sizeof(msg));
+    msg[0].TxBfrPtr = &cmd;
+    msg[0].ByteCount = 1;
+    msg[0].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
+    msg[0].Flags = XQSPIPSU_MSG_FLAG_TX;
+    msg[1].RxBfrPtr = id;
+    msg[1].ByteCount = sizeof(id);
+    msg[1].BusWidth = XQSPIPSU_SELECT_MODE_SPI;
+    msg[1].Flags = XQSPIPSU_MSG_FLAG_RX;
+    rc = XQspiPsu_PolledTransfer(&g_qspi, msg, 2);
+    if (rc != XST_SUCCESS || id[0] == 0x00U || id[0] == 0xFFU) {
+        qspi_emit("qspi: ERR read id\r\n");
+        return -1;
     }
-    qspi_emit("qspi: F enter4b\r\n");
-    cmd = QSPI_CMD_ENTER_4B;
-    msg.TxBfrPtr = &cmd;
-    msg.RxBfrPtr = NULL;
-    msg.ByteCount = 1;
-    msg.BusWidth = XQSPIPSU_SELECT_MODE_SPI;
-    msg.Flags = XQSPIPSU_MSG_FLAG_TX;
-    rc = XQspiPsu_PolledTransfer(&g_qspi, &msg, 1);
-    if (rc != XST_SUCCESS) return rc;
+    xil_printf("qspi: JEDEC ID %02x %02x %02x\r\n", id[0], id[1], id[2]);
 
     g_qspi_ready = 1;
 
@@ -369,5 +376,7 @@ int zynqmp_r5_nv_qspi_init(FWTPM_NV_HAL* hal)
     hal->erase   = nv_qspi_erase;
     hal->ctx     = NULL;
     hal->maxSize = ZCU102_FWTPM_NV_QSPI_SIZE;
+    hal->writeAlign = 1; /* page program takes any byte count */
+    hal->appendOnly = 1;
     return 0;
 }

@@ -11,11 +11,11 @@
  *   payload[1] = node id                  (e.g. NODE_QSPI = 0x2D)
  *   payload[2] = capabilities             (PM_CAP_ACCESS = 0x01)
  *   payload[3] = qos                      (MAX_QOS = 100)
- *   payload[4] = ack mode                 (REQUEST_ACK_BLOCKING = 1)
+ *   payload[4] = ack mode                 (REQUEST_ACK_BLOCKING = 2)
  *   payload[5..6] = 0
  *
- * RPU0 IPI block at 0xFF310000 targets PMU channel 0 (mask bit 0
- * = 0x00000001) via XIpiPsu_TriggerIpi. PMU writes the response
+ * RPU0 IPI block at 0xFF310000 targets PMU channel 0 (mask bit 16
+ * = 0x00010000) via XIpiPsu_TriggerIpi. PMU writes the response
  * back into RPU0's response buffer; XIpiPsu_PollForAck blocks
  * (bounded) until PMU clears its OBS bit; XIpiPsu_ReadMessage
  * fetches the 4-word response. resp[0] is the EEMI status: 0 =
@@ -52,11 +52,12 @@
 /* Capabilities + ack mode + QoS (zynqmp pm_defs.h). */
 #define EEMI_CAP_ACCESS         0x01U
 #define EEMI_QOS_MAX            100U
-#define EEMI_ACK_BLOCKING       1U
+#define EEMI_ACK_BLOCKING       2U
+#define EEMI_XST_PM_DOUBLE_REQ  2004
 
-/* Target mask for PMU0 from RPU0's IPI block. PMU is IPI channel 0,
- * so the bit position in TRIG/OBS/ISR is bit 0. */
-#define IPI_PMU0_MASK           0x00000001U
+/* Target mask for PMU0 in the TRIG/OBS/ISR bitmaps. Bit 0 is the APU
+ * channel; the four PMU channels are bits 16-19. */
+#define IPI_PMU0_MASK           0x00010000U
 
 extern void outbyte(char c);
 static void eemi_emit(const char *s) { while (*s) outbyte(*s++); }
@@ -147,8 +148,12 @@ int pmu_request_node(unsigned int node_id)
     rc = pmu_eemi_send(EEMI_PM_REQUEST_NODE, (uint32_t)node_id,
                        EEMI_CAP_ACCESS, EEMI_QOS_MAX, EEMI_ACK_BLOCKING,
                        1000000U);
+    if (rc == EEMI_XST_PM_DOUBLE_REQ) {
+        /* PMUFW still holds the request from a previous firmware start. */
+        rc = 0;
+    }
     if (rc != 0) {
-        eemi_emit("eemi: PM_REQUEST_NODE non-zero status\r\n");
+        xil_printf("eemi: PM_REQUEST_NODE status %d\r\n", rc);
     }
     return rc;
 }

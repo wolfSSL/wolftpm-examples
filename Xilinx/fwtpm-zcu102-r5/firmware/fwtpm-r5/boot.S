@@ -110,6 +110,14 @@ _boot:
     str     r2, [r0], #4
     b       1b
 2:
+    /* Enable the FPU. The image is built hard-float, so the compiler and
+     * the BSP (xil_printf) save VFP registers in ordinary functions. */
+    mrc     p15, 0, r0, c1, c0, 2           /* CPACR                     */
+    orr     r0, r0, #(0xF << 20)            /* cp10 + cp11 full access   */
+    mcr     p15, 0, r0, c1, c0, 2
+    isb
+    mov     r0, #0x40000000                 /* FPEXC.EN                  */
+    vmsr    fpexc, r0
     bl      main
     /* If main returns, halt. */
 3:

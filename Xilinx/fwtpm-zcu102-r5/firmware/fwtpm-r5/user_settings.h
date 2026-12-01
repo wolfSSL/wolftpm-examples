@@ -35,6 +35,9 @@ extern "C" {
 /* wolfTPM settings                                                          */
 /* ========================================================================= */
 #define WOLFTPM_FWTPM
+/* The QSPI NV HAL (-DFWTPM_NV_QSPI) is write-once NOR and registers itself
+ * append-only. The default RAM HAL does not, so it is unaffected. */
+#define WOLFTPM_FWTPM_NV_APPEND_ONLY
 /* TPM 2.0 v1.85 dispatch (WOLFTPM_V185) is gated together with PQC in
  * the Post-Quantum block below: fwtpm/fwtpm_crypto.c compiles ML-DSA /
  * ML-KEM unconditionally under WOLFTPM_V185, so v1.85 cannot build
