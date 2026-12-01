@@ -1,0 +1,29 @@
+# Build artifacts
+build/
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.lst
+*.map
+
+# Local-only notes / draft scratch (never committed)
+*.local.md
+
+# Python
+__pycache__/
+*.pyc
+*.img
+*.dtbo
+
+firmware/test/test_fdt
+firmware/test/test_pcie_guard
+firmware/test/test_mbox_guard
+firmware/test/test_psci
+firmware/test/test_smc
+firmware/test/test_hvc
+firmware/test/test_fwcrypto
+firmware/test/test_nv
+firmware/test/test_nv_start
+firmware/test/test_nv_start_tk

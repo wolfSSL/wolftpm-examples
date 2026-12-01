@@ -1,0 +1,147 @@
+/*
+ * Device tree overlay for the CM5 EL2 monitor, run through the C preprocessor
+ * by the firmware Makefiles. Reserves the monitor's memory (0x200000,
+ * MONITOR_SIZE), which stage 2 does not map, and adds the node the
+ * tpm_fwtpm_hvc driver binds to. It disables the RNG200, which the monitor
+ * keeps for the fwTPM; Linux then gets its hardware randomness from the
+ * fwTPM (tpm-rng).
+ *
+ * With RPI_PCIE_GUARD the monitor allows PCIe inbound windows only onto
+ * payload RAM, so pcie1 (NVMe) and pcie2 (RP1) get power-of-two windows from
+ * 16 MB to 4 GB (a 4 GB module) and RP1's own DMA view starts at 16 MB too.
+ * The payload RAM below 16 MB outside the kernel, 1.5 MB between BL31 and the
+ * monitor, is reserved. Neighbouring windows alternate the prefetchable flag:
+ * Linux merges contiguous dma-ranges entries with equal flags, and the merged
+ * size would not be a power of two.
+ *
+ * The headless, noemmc and nowifi parameters disable SoC bus masters, whose
+ * registers the monitor then unmaps (firmware/common/dev_guard.c):
+ *   headless  SoC DMA engines, V3D, HEVC decoder, PiSP back end, HVS and the
+ *             HDMI display pipeline, firmware KMS, dwc2 USB
+ *   noemmc    the eMMC controller (sdio1); not when booting from eMMC
+ *   nowifi    the Wi-Fi SDIO controller (sdio2)
+ * for example dtoverlay=fwtpm-cm5,headless,nowifi
+ *
+ * Copyright (C) 2006-2026 wolfSSL Inc. GPLv3+ (see source headers).
+ */
+#ifndef MONITOR_SIZE
+#define MONITOR_SIZE 0x400000
+#endif
+
+#ifdef RPI_PCIE_GUARD
+#if (0x200000 + MONITOR_SIZE) > 0x1000000
+#error "the PCIe windows start at 16 MB, below the end of the monitor"
+#endif
+/* PCIe address = 0x10_00000000 + CPU address, as in bcm2712.dtsi */
+#define RAM_WIN(f, b)   <f 0x10 b 0x0 b 0x0 b>
+#define RAM_WINDOWS     RAM_WIN(0x03000000, 0x01000000), \
+                        RAM_WIN(0x43000000, 0x02000000), \
+                        RAM_WIN(0x03000000, 0x04000000), \
+                        RAM_WIN(0x43000000, 0x08000000), \
+                        RAM_WIN(0x03000000, 0x10000000), \
+                        RAM_WIN(0x43000000, 0x20000000), \
+                        RAM_WIN(0x03000000, 0x40000000), \
+                        RAM_WIN(0x43000000, 0x80000000)
+#endif
+
+/* A fragment that disables a node when its parameter switches it on */
+#define OFF_LABEL(n, l) fragment@n { target = <&l>; \
+	__dormant__ { status = "disabled"; }; };
+#define OFF_PATH(n, p)  fragment@n { target-path = p; \
+	__dormant__ { status = "disabled"; }; };
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2712";
+
+	fragment@0 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			fwtpm-monitor@200000 {
+				reg = <0x00 0x00200000 0x00 MONITOR_SIZE>;
+				no-map;
+			};
+		};
+	};
+
+#ifdef RPI_PCIE_GUARD
+	fragment@2 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			fwtpm-dma-low@80000 {
+				reg = <0x00 0x00080000 0x00 0x00180000>;
+				no-map;
+			};
+		};
+	};
+
+	fragment@3 {
+		target = <&pcie1>;
+		__overlay__ {
+			dma-ranges = RAM_WINDOWS,
+				<0x03000000 0xff 0xfffff000 0x10 0x00131000 0x0 0x1000>;
+		};
+	};
+
+	fragment@4 {
+		target = <&pcie2>;
+		__overlay__ {
+			dma-ranges = <0x02000000 0x0 0x0 0x1f 0x0 0x0 0x00400000>,
+				RAM_WINDOWS,
+				<0x03000000 0xff 0xfffff000 0x10 0x00130000 0x0 0x1000>;
+		};
+	};
+
+	fragment@5 {
+		target = <&rp1>;
+		__overlay__ {
+			dma-ranges =
+				<0x10 0x01000000 0x43000000 0x10 0x01000000 0x0 0xff000000>,
+				<0xc0 0x40000000 0x02000000 0x0 0x0 0x0 0x00410000>,
+				<0x0 0x01000000 0x02000000 0x10 0x01000000 0x0 0xff000000>;
+		};
+	};
+#endif
+
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			fwtpm {
+				compatible = "wolfssl,fwtpm-hvc";
+			};
+		};
+	};
+
+	fragment@6 {
+		target = <&random>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	OFF_LABEL(7, dma32)
+	OFF_LABEL(8, dma40)
+	OFF_LABEL(9, v3d)
+	OFF_LABEL(10, hevc_dec)
+	OFF_LABEL(11, pisp_be)
+	OFF_LABEL(12, usb)
+	OFF_LABEL(13, hvs)
+	OFF_LABEL(14, vc4)
+	OFF_LABEL(15, hdmi0)
+	OFF_LABEL(16, hdmi1)
+	OFF_LABEL(17, pixelvalve0)
+	OFF_LABEL(18, pixelvalve1)
+	OFF_LABEL(19, mop)
+	OFF_LABEL(20, moplet)
+	OFF_PATH(21, "/firmwarekms")
+	OFF_LABEL(22, sdio1)
+	OFF_LABEL(23, sdio2)
+
+	__overrides__ {
+		headless = <0>, "+7+8+9+10+11+12+13+14+15+16+17+18+19+20+21";
+		noemmc = <0>, "+22";
+		nowifi = <0>, "+23";
+	};
+};
