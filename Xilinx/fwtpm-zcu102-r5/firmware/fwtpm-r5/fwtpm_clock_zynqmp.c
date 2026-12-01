@@ -25,7 +25,7 @@
 
 #include "user_settings.h"
 #include "zcu102_r5.h"
-#include "include/xparameters.h"
+#include "include/zcu102_board.h"
 
 #include <wolftpm/fwtpm/fwtpm.h>
 

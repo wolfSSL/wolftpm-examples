@@ -21,7 +21,7 @@
 
 #include "user_settings.h"
 #include "zcu102_r5.h"
-#include "include/xparameters.h"
+#include "include/zcu102_board.h"
 
 #include <wolftpm/fwtpm/fwtpm.h>
 #include <wolftpm/fwtpm/fwtpm_command.h>
@@ -51,7 +51,7 @@
  *
  * TRANSPORT LIMIT: the OpenAMP rpmsg buffer pool is NUM_RPMSG_BUFFS
  * (256) descriptors of the default 512-byte frame (see rsc_table.c and
- * ZCU102_R5_BUF_SIZE in xparameters.h), so a single rpmsg_send carries
+ * ZCU102_R5_BUF_SIZE in zcu102_board.h), so a single rpmsg_send carries
  * only ~496 bytes of payload. This transport sends one frame per
  * message -- it has no fragmentation/reassembly layer. A response that
  * does not fit one frame is rejected as a hard transport error (see

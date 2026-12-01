@@ -12,7 +12,7 @@
  * Copyright (C) 2006-2026 wolfSSL Inc.
  */
 
-#include "include/xparameters.h"
+#include "include/zcu102_board.h"
 
 #include <openamp/open_amp.h>
 

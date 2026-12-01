@@ -73,7 +73,7 @@
 extern char __shared_nc_start[];
 #define SHARED_NC_SIZE     0x10000U   /* must match _SHARED_NC_SIZE in the .ld */
 /* Vring + rpmsg buffer pool (APU-shared virtio rings), outside the
- * firmware carveout. Matches ZCU102_R5_VRING0_BASE in xparameters.h;
+ * firmware carveout. Matches ZCU102_R5_VRING0_BASE in zcu102_board.h;
  * 512 KiB covers vring0/1 + the 256 KiB buffer pool. */
 #define VRING_NC_BASE      0x3EE00000U
 #define VRING_NC_SIZE_ENC  REGION_ENC_512KB

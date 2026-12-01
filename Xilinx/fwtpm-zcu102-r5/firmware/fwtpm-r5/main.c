@@ -87,11 +87,10 @@ int main(void)
      *
      * Default is the volatile 64 KiB DDR mirror (FWTPM_NV_RAM). The
      * persistent QSPI HAL is opt-in via -DFWTPM_NV_QSPI. With the Linux
-     * spi-zynqmp-qspi driver disabled in DTS, PMUFW power-gates QSPI, so
-     * zynqmp_r5_nv_qspi_init() issues an EEMI PM_REQUEST_NODE for the
-     * QSPI node (pmu_eemi.c) before XQspiPsu_LookupConfig to bring the
-     * controller's power/clock domain up; without that the polled
-     * transfers would hang waiting for the controller. */
+     * spi-zynqmp-qspi driver disabled in DTS the QSPI reference clock is
+     * gated, so zynqmp_r5_nv_qspi_init() requests the QSPI node from
+     * PMUFW (pmu_eemi.c) and enables the clock before the first
+     * transfer. */
     memset(&nvHal, 0, sizeof(nvHal));
 #ifdef FWTPM_NV_QSPI
     emit("step 3: nv qspi init (persistent)\r\n");
