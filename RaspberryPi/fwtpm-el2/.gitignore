@@ -1,0 +1,39 @@
+# Build artifacts
+build/
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.lst
+*.map
+
+# Local-only notes / draft scratch (never committed)
+*.local.md
+
+# Python
+__pycache__/
+*.pyc
+*.img
+*.dtbo
+
+# Linux kernel module build
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.*.cmd
+modules.order
+linux/fwtpm-nvd
+firmware/test/test_fdt
+firmware/test/test_pcie_guard
+firmware/test/test_mbox_guard
+firmware/test/test_psci
+firmware/test/test_smc
+firmware/test/test_hvc
+firmware/test/test_fwcrypto
+firmware/test/test_nv
+Module.symvers
+
+# host/build_wolftpm_client.sh output
+build-aarch64/

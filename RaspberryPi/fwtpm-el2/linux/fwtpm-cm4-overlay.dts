@@ -1,0 +1,98 @@
+/*
+ * Device tree overlay for the CM4 EL2 monitor, run through the C preprocessor
+ * by the firmware Makefiles. Reserves the monitor's memory (0x200000,
+ * MONITOR_SIZE), which stage 2 does not map, and adds the node the
+ * tpm_fwtpm_hvc driver binds to. The BCM2711 boot stub has no PSCI, so the
+ * cpus are switched to PSCI over HVC, which the monitor provides. With
+ * RPI_FWTPM (not firmware/hello) it disables the RNG200, which the monitor
+ * keeps for the fwTPM.
+ *
+ * The headless, nousb and nowifi parameters disable SoC bus masters, whose
+ * registers the monitor then unmaps (firmware/soc/bcm2711/dev_table.c):
+ *   headless  DMA engines, V3D, HEVC decoder, HVS and the display pipeline,
+ *             TXP writeback, firmware KMS
+ *   nousb     the xhci and dwc2 USB controllers
+ *   nowifi    the Wi-Fi SDIO controller
+ * for example dtoverlay=fwtpm-cm4,headless,nowifi. The Ethernet MAC, the
+ * eMMC controller and PCIe stay with Linux and can reach all memory.
+ *
+ * Copyright (C) 2006-2026 wolfSSL Inc. GPLv3+ (see source headers).
+ */
+#ifndef MONITOR_SIZE
+#define MONITOR_SIZE 0x400000
+#endif
+
+#define CPU_PSCI(n, l)  fragment@n { target = <&l>; \
+	__overlay__ { enable-method = "psci"; }; };
+/* A fragment that disables a node when its parameter switches it on */
+#define OFF_LABEL(n, l) fragment@n { target = <&l>; \
+	__dormant__ { status = "disabled"; }; };
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			fwtpm-monitor@200000 {
+				reg = <0x00 0x00200000 MONITOR_SIZE>;
+				no-map;
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			fwtpm {
+				compatible = "wolfssl,fwtpm-hvc";
+			};
+			psci {
+				compatible = "arm,psci-0.2";
+				method = "hvc";
+			};
+		};
+	};
+
+	CPU_PSCI(2, cpu0)
+	CPU_PSCI(3, cpu1)
+	CPU_PSCI(4, cpu2)
+	CPU_PSCI(5, cpu3)
+
+#ifdef RPI_FWTPM
+	fragment@6 {
+		target = <&random>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+#endif
+
+	OFF_LABEL(7, dma)
+	OFF_LABEL(8, dma40)
+	OFF_LABEL(9, v3d)
+	OFF_LABEL(10, hevc_dec)
+	OFF_LABEL(11, hvs)
+	OFF_LABEL(12, vc4)
+	OFF_LABEL(13, txp)
+	OFF_LABEL(14, hdmi0)
+	OFF_LABEL(15, hdmi1)
+	OFF_LABEL(16, pixelvalve0)
+	OFF_LABEL(17, pixelvalve1)
+	OFF_LABEL(18, pixelvalve2)
+	OFF_LABEL(19, pixelvalve3)
+	OFF_LABEL(20, pixelvalve4)
+	OFF_LABEL(21, firmwarekms)
+	OFF_LABEL(22, xhci)
+	OFF_LABEL(23, usb)
+	OFF_LABEL(24, mmcnr)
+
+	__overrides__ {
+		headless = <0>, "+7+8+9+10+11+12+13+14+15+16+17+18+19+20+21";
+		nousb = <0>, "+22+23";
+		nowifi = <0>, "+24";
+	};
+};
