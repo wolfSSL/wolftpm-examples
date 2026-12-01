@@ -8,10 +8,10 @@
  * single remoteproc0 instance manages both R5 cores as one logical
  * safety processor.
  *
- * QSPI: declares a 64 KiB partition labelled "fwtpm-nv" at the last
- * 64 KiB of the dual-stacked MT25QU512 (offset 0x07FF0000 in the
- * 128 MiB total). Linux must NOT mount or write this partition; it
- * is owned by the R5 fwTPM for persistent NV storage.
+ * QSPI: disabled for Linux. The R5 fwTPM owns the controller and keeps
+ * persistent NV in one 64 KiB sector (0x03FF0000) of the lower MT25QU
+ * device, which is the even bytes of 0x07FE0000-0x07FFFFFF in the dual-parallel
+ * view. Linux must NOT mount or write that range.
  *
  * Bindings: matches Documentation/devicetree/bindings/remoteproc/
  * xlnx,zynqmp-r5fss.yaml in linux-xlnx 6.12.x. The driver
