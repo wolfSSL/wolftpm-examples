@@ -102,6 +102,12 @@ See [Microchip/miv-mpf300-splash](Microchip/miv-mpf300-splash).
 
 Firmware TPM 2.0 on a soft MIV_RV32 RISC-V core instantiated in the fabric of a PolarFire MPF300 Splash Kit (a pure FPGA, no hardened CPU). Built and verified on hardware in stages: a CoreUARTapb hello-world with LED heartbeat, wolfCrypt test/benchmark from 512 KB LSRAM, and the fwTPM driven over UART, seeding its Hash-DRBG from the PolarFire System Controller nonce service (NRBG output) and with persistent NV in the on-die secure NVM (sNVM) - both reached through a single CoreSysServices_PF block. Distinct from the PolarFire SoC (MPFS250T) port above, which runs on a hardened U54 hart.
 
+## Raspberry Pi CM5 and CM4 fwTPM in an EL2 monitor
+
+See [RaspberryPi/fwtpm-el2](RaspberryPi/fwtpm-el2).
+
+wolfTPM fwTPM for the Raspberry Pi Compute Module 5 (BCM2712) and Compute Module 4 (BCM2711), which have no TPM chip and no secure memory. A bare-metal EL2 monitor hosts the TPM and boots the stock Raspberry Pi OS kernel at EL1 behind a stage-2 map that hides the TPM state; an out-of-tree driver provides `/dev/tpm0` over a hypervisor call. Includes ML-DSA and ML-KEM (TPM 2.0 v1.85). Persistent NV sealed under a key derived from the OTP device key, guards on the VPU mailbox and SoC bus masters, and on CM5 the PCIe inbound windows.
+
 ## Xilinx UltraScale+ MPSoC with FreeRTOS, LWIP with wolfSSL/wolfTPM
 
 See: https://github.com/dgarske/UltraZed-EG-wolf
