@@ -28,7 +28,7 @@
 #define XPAR_PSU_UART_1_CLOCK_HZ     100000000U
 #endif
 
-/* QSPI controller (psu_qspi_0, dual-stacked MT25QU512). */
+/* QSPI controller (psu_qspi_0, dual-parallel MT25QU pair). */
 #ifndef XPAR_PSU_QSPI_0_BASEADDR
 #define XPAR_PSU_QSPI_0_BASEADDR     0xFF0F0000U
 #endif
@@ -94,18 +94,14 @@
 #define ZCU102_R5_BUF_BASE     0x3EE08000U
 #define ZCU102_R5_BUF_SIZE     0x00040000U   /* 256 KiB rpmsg buffer pool */
 
-/* QSPI NV partition (R5 owns; Linux must NOT mount).
- * MUST match the "fwtpm-nv" partition declared in
- * petalinux/.../recipes-bsp/device-tree/files/system-user.dtsi.
- * Last 64 KiB of dual-stacked MT25QU512 (128 MiB total). */
-#define ZCU102_FWTPM_NV_QSPI_OFFSET  0x07FF0000U  /* last 64 KiB of 128 MiB */
+/* QSPI NV region (R5 owns; Linux must NOT mount).
+ * One 64 KiB sector of the lower device, addressed as a single flash:
+ * the last sector of a 64 MiB MT25QU512, and a valid sector on the
+ * 128 MiB MT25QU01G some boards carry. In the dual-parallel view used
+ * by U-Boot and Linux this is the even bytes of 0x07FE0000-0x07FFFFFF.
+ * system-user.dtsi disables the controller for Linux. */
+#define ZCU102_FWTPM_NV_QSPI_OFFSET  0x03FF0000U
 #define ZCU102_FWTPM_NV_QSPI_SIZE    0x00010000U  /* 64 KiB */
-
-/* Size of a single MT25QU512 die in the dual-stacked pair (64 MiB).
- * A flash address >= this value lives in the upper die and must be
- * addressed die-relative (addr - SINGLE) with CS_UPPER selected --
- * see qspi_select_addr() in fwtpm_nv_qspi.c. */
-#define ZCU102_QSPI_SINGLE_FLASH_SIZE 0x04000000U  /* 64 MiB per die */
 
 /* ------------------------------------------------------------------ */
 /* TTC -- monotonic ms time base for the fwTPM clock HAL.             */

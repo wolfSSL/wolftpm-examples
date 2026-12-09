@@ -5,7 +5,7 @@ branch) on the Xilinx Zynq UltraScale+ MPSoC ZCU102. The fwTPM server runs
 bare-metal on the Cortex-R5 RPU pair in **lock-step mode** (RPU0+RPU1 paired
 into a single safety-class processor, 256 KB merged TCM). NV defaults to a
 volatile 64 KB DDR mirror; building with `-DFWTPM_NV_QSPI` switches it to a
-persistent 64 KB QSPI flash partition. PetaLinux on the A53 APU acts as TPM
+persistent 64 KB QSPI flash sector. PetaLinux on the A53 APU acts as TPM
 client over **OpenAMP RPMsg** loaded via Linux `remoteproc`.
 
 ## Architecture
@@ -55,8 +55,8 @@ firmware/fwtpm-r5/
   main.c                    MPU init -> HAL init -> FWTPM_Init -> rpmsg server
   fwtpm_clock_zynqmp.c      FWTPM_CLOCK_HAL via R5 PMU CCNT
   fwtpm_nv_qspi.c           FWTPM_NV_HAL backed by XQspiPsu (Tier-2,
-                            -DFWTPM_NV_QSPI; calls pmu_request_node
-                            before LookupConfig so PMU brings up clock)
+                            -DFWTPM_NV_QSPI; append-only journal on
+                            the lower flash device, polled IO)
   fwtpm_nv_ram.c            FWTPM_NV_HAL volatile DDR (default)
   pmu_eemi.c                Minimal EEMI client over RPU0 IPI for
                             PM_REQUEST_NODE / PM_RELEASE_NODE (Tier-2)
@@ -223,11 +223,12 @@ all 4 tests passed
 | TCM (lock-step)   | 0x00000000   | 256 KiB | unused; available for hot   |
 |                   |              |         | code or vector table        |
 | R5 firmware DDR   | 0x3ED00000   | 1 MiB   | text + rodata + data + bss  |
-|                   |              |         | + heap (256K) + stack (64K) |
+|                   |              |         | + heap (128K) + stack (64K) |
 | RPMsg vring 0     | 0x3EE00000   | 16 KiB  | R5 -> APU                   |
 | RPMsg vring 1     | 0x3EE04000   | 16 KiB  | APU -> R5                   |
 | RPMsg buffer pool | 0x3EE08000   | 256 KiB | shared payload buffers      |
-| QSPI fwtpm-nv     | 0x07FF0000   | 64 KiB  | persistent NV, opt-in       |
+| QSPI fwtpm-nv     | 0x03FF0000   | 64 KiB  | persistent NV, opt-in; one  |
+|                   |              |         | sector of the lower device  |
 
 ## RNG / Entropy
 
@@ -272,19 +273,37 @@ a PMU mailbox service remains a possible future enhancement.
   `xlnx,ipi-id=1`), and r5f@0 binds it via `mboxes`/`mbox-names`.
   Reg layout matches the OpenAMP V6 reference DT.
 - **NV is RAM-backed by default; persistent QSPI is opt-in via
-  `-DFWTPM_NV_QSPI`**. With Linux's `spi-zynqmp-qspi` driver
-  disabled in DTS, PMUFW power-gates the QSPI controller and the
-  raw R5 driver hangs at the first WIP poll (observed on hardware,
-  trace breadcrumbs `qspi: A..E` in `fwtpm_nv_qspi.c`). The QSPI
-  HAL now front-loads a `PM_REQUEST_NODE(NODE_QSPI)` EEMI call to
-  PMUFW via the RPU0 IPI block (`pmu_eemi.c`). PMU brings up the
-  QSPI clock + power domain, then `XQspiPsu_LookupConfig` /
-  `XQspiPsu_PolledTransfer` see a live controller. Build with
-  `make elf EXTRA_CFLAGS=-DFWTPM_NV_QSPI`; verify on hardware
-  by defining a TPM NV index, write data, power-cycle, and
-  re-read. An rpmsg-mediated NV proxy (Linux owns MTD, R5 sends
-  read/write requests over a second endpoint) is a cleaner
+  `-DFWTPM_NV_QSPI`** (`make elf EXTRA_CFLAGS=-DFWTPM_NV_QSPI`).
+  The ZCU102 QSPI is dual-parallel (two MT25QU devices, one per
+  bus). The HAL uses the lower device only, as a plain single
+  flash, and keeps the journal in the 64 KiB sector at
+  `0x03FF0000` (the last sector of a 64 MiB MT25QU512; the board
+  tested reports JEDEC ID `20 BB 21`, a 128 MiB part). In the
+  striped view U-Boot and Linux use, that sector is the even bytes
+  of `0x07FE0000`-`0x07FFFFFF`, so keep that range out of any
+  partition. The HAL registers as append-only
+  (`WOLFTPM_FWTPM_NV_APPEND_ONLY`): NOR cells only program 1 -> 0,
+  so the journal appends into erased space and erases the sector
+  only when it compacts. Reads use the driver's polled IO mode.
+  With Linux's `spi-zynqmp-qspi` driver disabled in DTS the QSPI
+  reference clock is gated at late init. The HAL requests the QSPI
+  node from PMUFW (`pmu_eemi.c`), and, because the stock PMU
+  configuration refuses `PM_CLOCK_ENABLE` from RPU0
+  (`XST_PM_NO_ACCESS`), sets the clock-active bit in
+  `CRL_APB.QSPI_REF_CTRL` itself. Hardware-validated on a ZCU102:
+  three NV indices defined on one boot read back after two cold
+  power cycles. An rpmsg-mediated NV proxy (Linux owns MTD, R5
+  sends read/write requests over a second endpoint) is a cleaner
   alternative for production.
+- **NV capacity is 64 KB (RAM and QSPI).** A freshly provisioned
+  state is about 5 KB. The upper bound at the default wolfTPM limits
+  (`FWTPM_MAX_NV_INDICES` 16 x `FWTPM_MAX_NV_DATA` 2048,
+  `FWTPM_MAX_PERSISTENT` 8, `FWTPM_MAX_PRIMARY_CACHE` 4) is about
+  85 KB, so the region cannot hold every index and key slot
+  full at once. A change that does not fit returns `TPM_RC_NV_SPACE`.
+  Compaction erases the region before rewriting it, so a state that
+  has outgrown the region can also lose what was stored before; size
+  NV use to stay inside the 64 KB.
 - **rpmsg round-trip verified end-to-end on hardware**:
   ```
   Startup         tag=0x8001 size=10 rc=0x00000000  OK
