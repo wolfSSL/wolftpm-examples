@@ -54,7 +54,9 @@ static FWTPM_CTX g_ctx;
 #define MSSIM_SESSION_END       20
 #define MSSIM_STOP              21
 
+#ifndef FWTPM_FRAME_TIMEOUT_MS
 #define FWTPM_FRAME_TIMEOUT_MS   2000U
+#endif
 
 static const uint8_t g_tpmRcFailure[10] = {
     0x80, 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x01, 0x01
@@ -193,6 +195,7 @@ static void FwTPM_UartCommandLoop(FWTPM_CTX* ctx)
         if (tag == 0x8001 || tag == 0x8002) {
             memcpy(ctx->cmdBuf, hdr, 4);
             if (UartRecvTO(ctx->cmdBuf + 4, 6, FWTPM_FRAME_TIMEOUT_MS) != 0) {
+                UartDrain(FWTPM_MAX_COMMAND_SIZE);
                 UartSend(g_tpmRcFailure, sizeof(g_tpmRcFailure));
                 continue;
             }
@@ -208,6 +211,7 @@ static void FwTPM_UartCommandLoop(FWTPM_CTX* ctx)
             if (remaining > 0) {
                 if (UartRecvTO(ctx->cmdBuf + 10, remaining,
                                FWTPM_FRAME_TIMEOUT_MS) != 0) {
+                    UartDrain(FWTPM_MAX_COMMAND_SIZE);
                     UartSend(g_tpmRcFailure, sizeof(g_tpmRcFailure));
                     continue;
                 }
@@ -254,12 +258,14 @@ static void FwTPM_UartCommandLoop(FWTPM_CTX* ctx)
         }
 
         if (UartRecvTO(&locality, 1, FWTPM_FRAME_TIMEOUT_MS) != 0) {
+            UartDrain(FWTPM_MAX_COMMAND_SIZE);
             StoreU32BE(rspHdr, 0);
             UartSend(rspHdr, 4);
             UartSendAck();
             continue;
         }
         if (UartRecvTO(hdr, 4, FWTPM_FRAME_TIMEOUT_MS) != 0) {
+            UartDrain(FWTPM_MAX_COMMAND_SIZE);
             StoreU32BE(rspHdr, 0);
             UartSend(rspHdr, 4);
             UartSendAck();
@@ -276,6 +282,7 @@ static void FwTPM_UartCommandLoop(FWTPM_CTX* ctx)
             continue;
         }
         if (UartRecvTO(ctx->cmdBuf, cmdSize, FWTPM_FRAME_TIMEOUT_MS) != 0) {
+            UartDrain(FWTPM_MAX_COMMAND_SIZE);
             StoreU32BE(rspHdr, 0);
             UartSend(rspHdr, 4);
             UartSendAck();
