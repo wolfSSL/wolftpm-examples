@@ -6,12 +6,12 @@
  * The values mirror the stock Xilinx zynqmp_a53_r5_proc_common demo:
  * - IPI base 0xFF310000 (RPU0 channel)
  * - SPI 65 (GIC SPI 33)
- * - vring + buffer carveout in DDR (see xparameters.h)
+ * - vring + buffer carveout in DDR (see zcu102_board.h)
  *
  * Copyright (C) 2006-2026 wolfSSL Inc.
  */
 
-#include "include/xparameters.h"
+#include "include/zcu102_board.h"
 
 #include <metal/sys.h>
 #include <metal/device.h>

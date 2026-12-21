@@ -182,6 +182,13 @@ journal integrity key is derived from the hardware unique key through the
 system PTA, falling back to a random key in its own storage object on
 platforms built without that PTA.
 
+The NV object holds at most 64 KB. A freshly provisioned state is about 5 KB.
+The upper bound at the default wolfTPM limits (`FWTPM_MAX_NV_INDICES` 16 x
+`FWTPM_MAX_NV_DATA` 2048, `FWTPM_MAX_PERSISTENT` 8, `FWTPM_MAX_PRIMARY_CACHE`
+4) with RSA and v1.85 is about 110 KB, so the object cannot hold every index
+and key slot full at once. A change that does not fit returns
+`TPM_RC_NV_SPACE`.
+
 `locality` is fixed and never taken from the client, because it is stored
 verbatim into the command context without validation.
 

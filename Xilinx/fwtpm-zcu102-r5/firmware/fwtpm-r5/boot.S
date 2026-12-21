@@ -71,15 +71,23 @@ _data_abort:      b _data_abort
 _fiq:             b _fiq
 
     /* IRQ trampoline: ARMv7-R uses lr-4 for the return address; save
-     * caller-saved + lr, dispatch to C, then return via ^ (restore
-     * SPSR -> CPSR). _irq_dispatch is defined in platform_info.c
+     * caller-saved (core and VFP) + lr, dispatch to C, then return via ^
+     * (restore SPSR -> CPSR). _irq_dispatch is defined in platform_info.c
      * and calls XScuGic_InterruptHandler(&g_gic). */
     .global _irq
     .type _irq, %function
 _irq:
     sub     lr, lr, #4
     stmfd   sp!, {r0-r3, r12, lr}
+    vpush   {d0-d7}
+    vmrs    r0, fpscr
+    vmrs    r1, fpexc
+    push    {r0, r1}
     bl      _irq_dispatch
+    pop     {r0, r1}
+    vmsr    fpexc, r1
+    vmsr    fpscr, r0
+    vpop    {d0-d7}
     ldmfd   sp!, {r0-r3, r12, lr}
     movs    pc, lr
     .size _irq, . - _irq
@@ -110,6 +118,14 @@ _boot:
     str     r2, [r0], #4
     b       1b
 2:
+    /* Enable the FPU. The image is built hard-float, so the compiler and
+     * the BSP (xil_printf) save VFP registers in ordinary functions. */
+    mrc     p15, 0, r0, c1, c0, 2           /* CPACR                     */
+    orr     r0, r0, #(0xF << 20)            /* cp10 + cp11 full access   */
+    mcr     p15, 0, r0, c1, c0, 2
+    isb
+    mov     r0, #0x40000000                 /* FPEXC.EN                  */
+    vmsr    fpexc, r0
     bl      main
     /* If main returns, halt. */
 3:

@@ -19,7 +19,7 @@ Everything is built from the public stock ZCU102 `.xsa` shipped under
 |-----------------------------|---------------------------------------|--------------------------------------|
 | RPU cluster mode            | split (remoteproc0 + remoteproc1)     | **lock-step** (remoteproc0 only)     |
 | `rproc_0_reserved` size     | 384 KiB                               | **1 MiB** (fits full fwtpm_r5.elf)   |
-| QSPI `fwtpm-nv` partition   | not declared                          | **64 KiB at 0x07FF0000**             |
+| QSPI `fwtpm-nv` region      | not reserved                          | **64 KiB at 0x03FF0000** (lower device; QSPI disabled for Linux) |
 | OpenAMP kernel options      | mostly default                        | `CONFIG_RPMSG_CHAR=y` + ZynqMP IPI   |
 | `/lib/firmware/fwtpm_r5.elf` | absent                                | **staged at boot**                   |
 | `/usr/bin/fwtpm_rpmsg_test` | absent                                | **installed**                        |
