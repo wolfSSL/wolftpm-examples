@@ -68,6 +68,17 @@ Cortex-A9 on-chip-memory (OCM) SRAM power-on state via wolfCrypt's SRAM PUF
 (BCH fuzzy extractor + HKDF) - no root key is stored in flash. Entropy is
 wolfCrypt MemUse (the Zynq-7000 PS has no hardware TRNG).
 
+## AMD Zynq UltraScale+ ZCU102 fwTPM on a MicroBlaze V soft core
+
+See [Xilinx/fwtpm-zcu102-microblazev](Xilinx/fwtpm-zcu102-microblazev).
+
+Firmware TPM 2.0 on a MicroBlaze V (RISC-V rv32imc) soft core in the PL of a
+ZCU102, independent of the A53 and R5 processors, served over the PL UART with
+the raw swtpm/mssim framing. The full RSA + ECC fwTPM runs from 1 MB of local
+block RAM, seeded from the SYSMONE1 System Monitor, and passes the stock wolfTPM
+`wrap_test` and `native_test`. The PL can be loaded over JTAG or from Linux with
+`fpgautil`. NV is volatile in this example.
+
 ## AMD Spartan UltraScale+ SCU35 fwTPM on a MicroBlaze V soft core
 
 See [Xilinx/fwtpm-scu35-microblazev](Xilinx/fwtpm-scu35-microblazev).

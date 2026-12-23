@@ -100,6 +100,7 @@ extern void fwtpm_sleep_ms(unsigned int ms);
 /* Shrink the fwTPM context: fewer object/NV slots, smaller NV data and command
  * buffers. ECC keys are small (FWTPM_MAX_PRIVKEY_DER=256 under NO_RSA). */
 #define FWTPM_MAX_COMMAND_SIZE  1024   /* ECC commands fit; halves cmd/rsp bufs */
+#define FWTPM_MAX_INPUT_BUFFER  1024   /* spec minimum; hash commands are gated out */
 #define TPM_MAX_DIGEST_SIZE     32     /* SHA-256 max (no SHA-384/512) */
 #define FWTPM_MAX_OBJECTS       2
 #define FWTPM_MAX_PERSISTENT    2
