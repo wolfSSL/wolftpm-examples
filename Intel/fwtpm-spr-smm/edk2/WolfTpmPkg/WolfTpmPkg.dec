@@ -1,0 +1,53 @@
+## @file
+#  wolfTPM firmware TPM (fwTPM) hosted in x86 System Management Mode.
+#
+#  Copyright (C) 2006-2026 wolfSSL Inc.
+#
+#  This file is part of wolfTPM.
+#
+#  wolfTPM is free software; you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation; either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  wolfTPM is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program; if not, write to the Free Software
+#  Foundation, 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = WolfTpmPkg
+  PACKAGE_GUID                   = d2590698-aba0-4a04-a306-d11d7c60a167
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+  Library/WolfCryptLib/wolfssl
+  WolfTpmSmm/wolftpm
+
+[Guids]
+  gWolfTpmPkgTokenSpaceGuid  = { 0xa8ed7ebe, 0xd3b3, 0x4c22, { 0x81, 0xb1, 0x1e, 0x42, 0x0b, 0x03, 0x31, 0x49 } }
+  ## Tpm2DeviceLibRouter instance GUID for the SMM-hosted fwTPM
+  gWolfTpmDeviceInstanceGuid = { 0x712bae03, 0xb061, 0x4402, { 0xae, 0x0a, 0x16, 0x01, 0x00, 0xec, 0x06, 0xe8 } }
+
+[Protocols]
+  ## Published by WolfTpmSmm in the UEFI protocol database: CRB area location
+  gWolfTpmCrbProtocolGuid    = { 0x135309e6, 0x2344, 0x4ae0, { 0xb7, 0x2b, 0x66, 0x22, 0xf4, 0x60, 0x06, 0x60 } }
+  ## Intel PCH SMM SPI protocol (gPchSmmSpiProtocolGuid), produced by the platform SpiSmm driver
+  gWolfTpmPchSmmSpiProtocolGuid = { 0x56521f06, 0x0a62, 0x4822, { 0x99, 0x63, 0xdf, 0x01, 0x9d, 0x72, 0xc7, 0xe1 } }
+
+[PcdsFixedAtBuild]
+  ## Value written to the APM control port (0xB2) to request service
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmSwSmiValue|0xA5|UINT8|0x00000002
+  ## TPM state in SPI flash: linear flash address in the BIOS region and size.
+  ## Size 0 keeps the state in SMRAM only (lost at reset).
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvFlashAddress|0x0|UINT32|0x00000003
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvFlashSize|0x0|UINT32|0x00000004
+  ## Label hashed with the PPIN into the integrity key of the flash journal
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvKeyLabel|"wolfTPM NV key v1"|VOID*|0x00000005

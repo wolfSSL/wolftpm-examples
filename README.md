@@ -119,6 +119,12 @@ See [RaspberryPi/fwtpm-el2](RaspberryPi/fwtpm-el2).
 
 wolfTPM fwTPM for the Raspberry Pi Compute Module 5 (BCM2712) and Compute Module 4 (BCM2711), which have no TPM chip and no secure memory. A bare-metal EL2 monitor hosts the TPM and boots the stock Raspberry Pi OS kernel at EL1 behind a stage-2 map that hides the TPM state; an out-of-tree driver provides `/dev/tpm0` over a hypervisor call. Includes ML-DSA and ML-KEM (TPM 2.0 v1.85). Persistent NV sealed under a key derived from the OTP device key, guards on the VPU mailbox and SoC bus masters, and on CM5 the PCIe inbound windows.
 
+## Intel x86 fwTPM in System Management Mode (SMM)
+
+See [Intel/fwtpm-spr-smm](Intel/fwtpm-spr-smm).
+
+Firmware TPM 2.0 as an edk2 SMM driver for x86 servers with no TPM chip, used by the standard Linux `tpm_crb` driver. Includes ML-DSA and ML-KEM (TPM 2.0 v1.85), an optional build on the wolfCrypt FIPS Ready bundle, and optional persistent state in SPI flash. Runs in QEMU with OVMF and was tested on a Sapphire Rapids board.
+
 ## Xilinx UltraScale+ MPSoC with FreeRTOS, LWIP with wolfSSL/wolfTPM
 
 See: https://github.com/dgarske/UltraZed-EG-wolf

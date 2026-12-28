@@ -1,0 +1,79 @@
+## @file
+#  wolfTPM firmware TPM (fwTPM) hosted in x86 System Management Mode.
+#
+#  Copyright (C) 2006-2026 wolfSSL Inc.
+#
+#  This file is part of wolfTPM.
+#
+#  wolfTPM is free software; you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation; either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  wolfTPM is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program; if not, write to the Free Software
+#  Foundation, 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = WolfTpmSmm
+  FILE_GUID                      = 74665625-2652-4d1e-bece-d9adb7e8fcf0
+  MODULE_TYPE                    = DXE_SMM_DRIVER
+  VERSION_STRING                 = 1.0
+  PI_SPECIFICATION_VERSION       = 0x0001000A
+  ENTRY_POINT                    = WolfTpmSmmEntryPoint
+
+#
+# wolftpm/ is a link to a wolfTPM source tree (see build_ovmf.sh).
+#
+[Sources]
+  WolfTpmSmm.c
+  wolftpm/src/fwtpm/fwtpm.c
+  wolftpm/src/fwtpm/fwtpm_command.c
+  wolftpm/src/fwtpm/fwtpm_crypto.c
+  wolftpm/src/fwtpm/fwtpm_nv.c
+  wolftpm/src/tpm2_crypto.c
+  wolftpm/src/tpm2_packet.c
+  wolftpm/src/tpm2_param_enc.c
+  wolftpm/src/tpm2_util.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  WolfTpmPkg/WolfTpmPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  PcdLib
+  SmmServicesTableLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  WolfCryptLib
+
+[Protocols]
+  gWolfTpmCrbProtocolGuid                       ## PRODUCES
+  gEfiSmmSwDispatch2ProtocolGuid                ## SOMETIMES_CONSUMES
+  gWolfTpmPchSmmSpiProtocolGuid                 ## SOMETIMES_CONSUMES
+
+[Pcd]
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmSwSmiValue     ## CONSUMES
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvFlashAddress ## CONSUMES
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvFlashSize    ## CONSUMES
+  gWolfTpmPkgTokenSpaceGuid.PcdWolfTpmNvKeyLabel     ## CONSUMES
+
+[Depex]
+  TRUE
+
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -I$(WORKSPACE)/CryptoPkg/Library/Include -U__unix__ -U__linux__ -U__linux -Ulinux -Uunix -DWOLFSSL_USER_SETTINGS -DWOLFTPM_USER_SETTINGS

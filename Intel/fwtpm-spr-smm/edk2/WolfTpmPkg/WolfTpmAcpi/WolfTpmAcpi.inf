@@ -1,0 +1,56 @@
+## @file
+#  wolfTPM firmware TPM (fwTPM) hosted in x86 System Management Mode.
+#
+#  Copyright (C) 2006-2026 wolfSSL Inc.
+#
+#  This file is part of wolfTPM.
+#
+#  wolfTPM is free software; you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation; either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  wolfTPM is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program; if not, write to the Free Software
+#  Foundation, 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = WolfTpmAcpi
+  FILE_GUID                      = 44fa4c31-72f2-4004-94da-1236c2538b6c
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = WolfTpmAcpiEntryPoint
+
+[Sources]
+  WolfTpmAcpi.c
+  WolfTpmSsdt.asl
+
+[Packages]
+  MdePkg/MdePkg.dec
+  WolfTpmPkg/WolfTpmPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEndOfDxeEventGroupGuid                    ## CONSUMES ## Event
+  gEfiEventReadyToBootGuid                      ## CONSUMES ## Event
+
+[Protocols]
+  gEfiAcpiTableProtocolGuid                     ## CONSUMES
+  gWolfTpmCrbProtocolGuid                       ## CONSUMES
+
+[Depex]
+  gEfiAcpiTableProtocolGuid AND gWolfTpmCrbProtocolGuid
