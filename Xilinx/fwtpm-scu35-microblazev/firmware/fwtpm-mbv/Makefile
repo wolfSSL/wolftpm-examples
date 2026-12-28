@@ -50,7 +50,7 @@ OPT  ?= -Os
 #   -DFWTPM_TINY_PCR8    lower IMPLEMENTATION_PCR from 24 to 8, shrinking the PCR
 #                        arrays (~2.7 KB). Needed for the fitting build below.
 #
-# The fitting build for the stock 192 KB xcsu35p (measured ~190 KB, ~1.5 KB
+# The fitting build for the stock 192 KB xcsu35p (measured ~190 KB, ~2.7 KB
 # spare) uses all three flags plus the reduced-heap link:
 #   make EXTRA_CFLAGS="-DFWTPM_TINY_ECC -DFWTPM_TINY_PCR8 -DFWTPM_TINY_HWTRNG" \
 #        EXTRA_LDFLAGS="-Wl,--defsym=__heap_size=0x3000 -Wl,--defsym=__stack_size=0x2000"

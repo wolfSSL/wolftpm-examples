@@ -24,7 +24,9 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/time.h>
@@ -160,6 +162,33 @@ void _exit(int code)
         /* park */
     }
 }
+
+#ifdef FWTPM_TINY_ECC
+/* newlib's printf and fprintf link its floating-point formatter (about 36 KB),
+ * which the 192 KB build cannot hold. The fwTPM prints no floats, so route both
+ * to the integer-only formatter. */
+int printf(const char* fmt, ...)
+{
+    va_list args;
+    int ret;
+
+    va_start(args, fmt);
+    ret = viprintf(fmt, args);
+    va_end(args);
+    return ret;
+}
+
+int fprintf(FILE* stream, const char* fmt, ...)
+{
+    va_list args;
+    int ret;
+
+    va_start(args, fmt);
+    ret = vfiprintf(stream, fmt, args);
+    va_end(args);
+    return ret;
+}
+#endif
 
 /* No RTC; report a monotonic time since boot (from AXI Timer) so the output
  * object is always defined. Not wall-clock, so wolfCrypt also defines
