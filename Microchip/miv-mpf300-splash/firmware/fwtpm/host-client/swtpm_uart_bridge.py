@@ -70,6 +70,20 @@ def ser_read(n):
     return buf
 
 
+def ser_write_paced(data):
+    # Write at the line rate in small chunks. A single large write (ML-DSA-87
+    # VerifySequenceComplete is about 4.7 KB) can overrun a PTY or USB-serial
+    # write buffer and lose bytes, and the device then times out the frame.
+    t0 = time.monotonic()
+    for i in range(0, len(data), 256):
+        ser.write(data[i:i + 256])
+        due = t0 + min(i + 256, len(data)) * 10 / 115200.0
+        now = time.monotonic()
+        if due > now:
+            time.sleep(due - now)
+    ser.flush()
+
+
 def sock_read(conn, n):
     buf = b""
     while len(buf) < n:
@@ -115,8 +129,7 @@ while True:
                 cc = struct.unpack(">I", body[6:10])[0] if sz >= 10 else 0
                 cmdno += 1
                 t0 = time.time()
-                ser.write(hdr + loc + szb + body)
-                ser.flush()
+                ser_write_paced(hdr + loc + szb + body)
                 rspb = ser_read(4)
                 rsp_sz = struct.unpack(">I", rspb)[0]
                 if rsp_sz > MAX_RSP:

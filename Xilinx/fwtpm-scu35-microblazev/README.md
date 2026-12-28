@@ -77,6 +77,8 @@ cd firmware/fwtpm-mbv && make \
 cd firmware/bench    && make      # wolfCrypt benchmark (scu35-bench.elf, ~191 KB)
 ```
 
+Run `make clean` before switching `EXTRA_CFLAGS` or `EXTRA_LDFLAGS`; the Makefile does not track flag changes.
+
 ## Run (JTAG load over the programmed bitstream)
 
 Program the bitstream with the Vivado Hardware Manager (`program_hw_devices` on the `xcsu35p`), then JTAG-load the ELF onto the MicroBlaze V via `xsdb` (`hw_server` running): `targets -set -filter {name == "Hart #0"}`, `dow scu35-*.elf`, `rwr pc <entry>` (the ELF's `_start`), `con`. The console is the design's `serial1` = **`axi_uartlite_1` (0x40700000)**, wired to the SCU35 USB-UART; read it with `uart-monitor`. This is exactly how the hello image was validated. Drive the fwTPM from the host with the shared `swtpm_uart_bridge.py` / `fwtpm_uart_test.py` clients (see the Mi-V example's `host-client/`).
