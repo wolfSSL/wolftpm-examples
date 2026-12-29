@@ -16,40 +16,35 @@ The stock bitstream as shipped also runs the `hello` image (already hardware-val
 It took the full stack of reductions - ECC-only, table-free AES, no SHA-1,
 reduced context/NV, a **fabric hardware TRNG (SYSMONE4)** replacing MemUse, and
 **wolfTPM's finer per-command-group gating** - but the ECC-only fTPM now fits.
-Measured on this toolchain (rv32imc, `-Os`, reduced-heap link):
+Measured with the Vitis 2025.2 RISC-V GCC (rv32imc, `-Os`, reduced-heap link):
 
 | Build | Total | Code (text) |
 |-------|-------|-------------|
-| Default (RSA + ECC, MemUse entropy) | ~652 KB | ~271 KB |
-| `-DFWTPM_TINY_ECC` (all cuts, MemUse) | ~254 KB | ~172 KB |
-| `-DFWTPM_TINY_ECC -DFWTPM_TINY_PCR8 -DFWTPM_TINY_HWTRNG` (SYSMON TRNG + command gates) | **~190 KB** | **~144 KB** |
+| Default (RSA + ECC, MemUse entropy) | ~684 KB | ~331 KB |
+| `-DFWTPM_TINY_ECC` (all cuts, MemUse) | ~223 KB | ~155 KB |
+| `-DFWTPM_TINY_ECC -DFWTPM_TINY_PCR8 -DFWTPM_TINY_HWTRNG` (SYSMON TRNG + command gates) | **~190 KB** | **~146 KB** |
 | Device budget | **192 KB** | |
 
-The last row **fits with ~1.5 KB to spare.** Two changes closed the final ~62 KB
-gap: replacing wolfCrypt MemUse entropy with the on-die SYSMONE4 System Monitor
-(saves the 16 KB entropy state + SHA-3, ~30 KB total) and wolfTPM's finer command
-gating - the individual `FWTPM_NO_*` command-group macros the example selects
-explicitly under `FWTPM_TINY_ECC` in `user_settings.h` (wolfTPM has no umbrella
-macro; each gate is a deliberate choice) - which compiles out the key-migration /
-ECDH / hash-command / context / symmetric-encrypt / clock command groups
-(~20 KB). Both are documented below and in the firmware's `user_settings.h`.
+The last row **fits with ~2.7 KB to spare.** `FWTPM_TINY_ECC`, which includes
+integer-only stdio and wolfTPM's finer command gating, brings the image to
+~223 KB. The on-die SYSMONE4 hardware TRNG (`-DFWTPM_TINY_HWTRNG`, ~31 KB) and
+8 PCRs (`-DFWTPM_TINY_PCR8`, ~3 KB) close the rest. The levers are documented
+below and in the firmware's `user_settings.h`.
 
-### The two levers that closed the gap
+### The levers that closed the gap
 
 `FWTPM_TINY_ECC` first applies every firmware-side reduction: ECC-P256 only (no
 RSA, no P-384), SHA-256 only (no SHA-1), table-free AES, reduced fwTPM context
 slots and buffers, an 8 KB NV store, and wolfTPM's `FWTPM_NO_POLICY` /
 `NO_ATTESTATION` / `NO_CREDENTIAL` / `NO_DA` / `NO_PARAM_ENC` command gating.
-That alone takes the image from 652 KB down to ~254 KB (a 61% cut) - but it is
-still ~62 KB over the 192 KB device with MemUse entropy in the picture. Two
-further changes close that last gap:
+That alone takes the image from ~684 KB down to ~223 KB (a 67% cut) - but it is
+still ~31 KB over the 192 KB device with MemUse entropy in the picture. Three
+pieces carry most of the saving:
 
-1. **Fabric hardware TRNG (SYSMONE4).** Building with `-DFWTPM_TINY_HWTRNG`
-   replaces wolfCrypt's MemUse entropy (a 16 KB memory-jitter state plus the
-   SHA-3 conditioner and SP800-90B health-test buffers) with the on-die System
-   Monitor read over an AXI System Management Wizard. This removes ~30 KB of
-   code+RAM and provides real electrical noise. The wizard is not in the stock
-   TRD, so `add_sysmon.tcl` adds it (see "Rebuild the bitstream" below).
+1. **Integer-only stdio.** Under `FWTPM_TINY_ECC`, `common/retarget.c` routes
+   `printf` / `fprintf` to newlib's integer-only `viprintf` / `vfiprintf`. The
+   stock ones link the floating-point formatter (about 36 KB), and the fwTPM
+   prints no floats.
 2. **wolfTPM finer command gating.** Under `FWTPM_TINY_ECC` the example selects
    the individual `FWTPM_NO_*` command-group macros explicitly in
    `user_settings.h` (wolfTPM has no umbrella macro - each is a deliberate
@@ -58,9 +53,18 @@ further changes close that last gap:
    command groups (~20 KB) that a minimal ECC attestation + NV fTPM does not
    need, while keeping Startup / GetCapability / GetRandom / PCR / Create /
    Load / Sign / VerifySignature / NV / sessions.
+3. **Fabric hardware TRNG (SYSMONE4).** Building with `-DFWTPM_TINY_HWTRNG`
+   replaces wolfCrypt's MemUse entropy (a 16 KB memory-jitter state plus the
+   SHA-3 conditioner and SP800-90B health-test buffers) with the on-die System
+   Monitor read over an AXI System Management Wizard. This removes ~31 KB of
+   code+RAM and provides real electrical noise. The wizard is not in the stock
+   TRD, so `add_sysmon.tcl` adds it (see "Rebuild the bitstream" below).
 
-Together these bring the image to ~190 KB - it fits the stock 192 KB BRAM with
-~1.5 KB to spare, so no memory enlargement is needed.
+With `-DFWTPM_TINY_PCR8` (8 PCRs instead of 24, ~3 KB), these bring the image
+to ~190 KB - it fits the stock 192 KB BRAM with ~2.7 KB to spare, so no memory
+enlargement is needed. With 8 PCRs the fwTPM accepts only a 1-byte PCR select,
+so a PCR_Read that sends the usual 3-byte select (24 PCRs) fails with
+`TPM_RC_VALUE`.
 
 Constraints worth noting: **AES cannot be removed** (the fwTPM
 context-protection key and AES-GCM require it), an **RSA-only** build is larger
