@@ -1,0 +1,84 @@
+## @file
+#  wolfTPM firmware TPM (fwTPM) hosted in x86 System Management Mode.
+#
+#  Copyright (C) 2006-2026 wolfSSL Inc.
+#
+#  This file is part of wolfTPM.
+#
+#  wolfTPM is free software; you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation; either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  wolfTPM is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program; if not, write to the Free Software
+#  Foundation, 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = WolfCryptLibFips
+  FILE_GUID                      = 4b0d7f2e-9c3a-4e51-8a6d-2f1c7b9e0a35
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = WolfCryptLib
+
+#
+# wolfssl/ is a link to a wolfSSL source tree (see build_ovmf.sh).
+#
+[Sources]
+  wolfssl/wolfcrypt/src/wolfcrypt_first.c
+  WolfCryptEdk2.c
+  wolfssl/wolfcrypt/src/fips.c
+  wolfssl/wolfcrypt/src/fips_test.c
+  wolfssl/wolfcrypt/src/aes.c
+  wolfssl/wolfcrypt/src/asn.c
+  wolfssl/wolfcrypt/src/cmac.c
+  wolfssl/wolfcrypt/src/coding.c
+  wolfssl/wolfcrypt/src/ecc.c
+  wolfssl/wolfcrypt/src/error.c
+  wolfssl/wolfcrypt/src/hash.c
+  wolfssl/wolfcrypt/src/hmac.c
+  wolfssl/wolfcrypt/src/kdf.c
+  wolfssl/wolfcrypt/src/logging.c
+  wolfssl/wolfcrypt/src/memory.c
+  wolfssl/wolfcrypt/src/pwdbased.c
+  wolfssl/wolfcrypt/src/random.c
+  wolfssl/wolfcrypt/src/rsa.c
+  wolfssl/wolfcrypt/src/sha.c
+  wolfssl/wolfcrypt/src/sha256.c
+  wolfssl/wolfcrypt/src/sha3.c
+  wolfssl/wolfcrypt/src/sha512.c
+  wolfssl/wolfcrypt/src/signature.c
+  wolfssl/wolfcrypt/src/sp_int.c
+  wolfssl/wolfcrypt/src/wc_encrypt.c
+  wolfssl/wolfcrypt/src/wc_mldsa.c
+  wolfssl/wolfcrypt/src/wc_mlkem.c
+  wolfssl/wolfcrypt/src/wc_mlkem_poly.c
+  wolfssl/wolfcrypt/src/wc_port.c
+  wolfssl/wolfcrypt/src/wolfmath.c
+  wolfssl/wolfcrypt/src/wolfcrypt_last.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  WolfTpmPkg/WolfTpmPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IntrinsicLib
+  MemoryAllocationLib
+  PrintLib
+  RngLib
+
+[BuildOptions]
+  # CrtLibSupport provides the C library headers; the host compiler is not
+  # building for Linux
+  GCC:*_*_*_CC_FLAGS = -I$(WORKSPACE)/CryptoPkg/Library/Include -U__unix__ -U__linux__ -U__linux -Ulinux -Uunix -DWOLFSSL_USER_SETTINGS -DWOLFTPM_USER_SETTINGS -Wno-error -fno-lto

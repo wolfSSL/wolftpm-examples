@@ -1,0 +1,3 @@
+# Links to the wolfSSL / wolfTPM source trees, created by build_ovmf.sh
+WolfTpmPkg/Library/WolfCryptLib/wolfssl
+WolfTpmPkg/WolfTpmSmm/wolftpm

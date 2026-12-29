@@ -1,0 +1,136 @@
+diff --git a/OvmfPkg/Include/Dsc/OvmfTpmComponentsDxe.dsc.inc b/OvmfPkg/Include/Dsc/OvmfTpmComponentsDxe.dsc.inc
+index 2ea1708..61718e2 100644
+--- a/OvmfPkg/Include/Dsc/OvmfTpmComponentsDxe.dsc.inc
++++ b/OvmfPkg/Include/Dsc/OvmfTpmComponentsDxe.dsc.inc
+@@ -7,6 +7,9 @@
+     <LibraryClasses>
+       Tpm2DeviceLib|SecurityPkg/Library/Tpm2DeviceLibRouter/Tpm2DeviceLibRouterDxe.inf
+       NULL|SecurityPkg/Library/Tpm2DeviceLibDTpm/Tpm2InstanceLibDTpmSvsm.inf
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++      NULL|WolfTpmPkg/Library/Tpm2InstanceLibWolfSmm/Tpm2InstanceLibWolfSmm.inf
++!endif
+       HashLib|SecurityPkg/Library/HashLibBaseCryptoRouter/HashLibBaseCryptoRouterDxe.inf
+       NULL|SecurityPkg/Library/HashInstanceLibSha1/HashInstanceLibSha1.inf
+       NULL|SecurityPkg/Library/HashInstanceLibSha256/HashInstanceLibSha256.inf
+diff --git a/OvmfPkg/Include/Dsc/OvmfTpmComponentsPei.dsc.inc b/OvmfPkg/Include/Dsc/OvmfTpmComponentsPei.dsc.inc
+index fa486ee..47e084a 100644
+--- a/OvmfPkg/Include/Dsc/OvmfTpmComponentsPei.dsc.inc
++++ b/OvmfPkg/Include/Dsc/OvmfTpmComponentsPei.dsc.inc
+@@ -3,6 +3,9 @@
+ ##
+ 
+ !if $(TPM2_ENABLE) == TRUE
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++  WolfTpmPkg/WolfTpmConfigPei/WolfTpmConfigPei.inf
++!endif
+   OvmfPkg/Tcg/TpmMmioSevDecryptPei/TpmMmioSevDecryptPei.inf
+ !if $(TPM1_ENABLE) == TRUE
+   OvmfPkg/Tcg/Tcg2Config/Tcg12ConfigPei.inf
+diff --git a/OvmfPkg/Include/Fdf/OvmfTpmPei.fdf.inc b/OvmfPkg/Include/Fdf/OvmfTpmPei.fdf.inc
+index 9f8b9bd..40f1c9c 100644
+--- a/OvmfPkg/Include/Fdf/OvmfTpmPei.fdf.inc
++++ b/OvmfPkg/Include/Fdf/OvmfTpmPei.fdf.inc
+@@ -3,6 +3,9 @@
+ ##
+ 
+ !if $(TPM2_ENABLE) == TRUE
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++INF  WolfTpmPkg/WolfTpmConfigPei/WolfTpmConfigPei.inf
++!else
+ INF  OvmfPkg/Tcg/TpmMmioSevDecryptPei/TpmMmioSevDecryptPei.inf
+ !if $(TPM1_ENABLE) == TRUE
+ INF  OvmfPkg/Tcg/Tcg2Config/Tcg12ConfigPei.inf
+@@ -13,3 +16,4 @@ INF  OvmfPkg/Tcg/Tcg2Config/Tcg2ConfigPei.inf
+ INF  SecurityPkg/Tcg/Tcg2Pei/Tcg2Pei.inf
+ INF  SecurityPkg/Tcg/Tcg2PlatformPei/Tcg2PlatformPei.inf
+ !endif
++!endif
+diff --git a/OvmfPkg/OvmfPkgX64.dsc b/OvmfPkg/OvmfPkgX64.dsc
+index a12ea98..94bd70e 100644
+--- a/OvmfPkg/OvmfPkgX64.dsc
++++ b/OvmfPkg/OvmfPkgX64.dsc
+@@ -36,6 +36,9 @@
+   DEFINE SOURCE_DEBUG_ENABLE     = FALSE
+   DEFINE CC_MEASUREMENT_ENABLE   = TRUE
+   DEFINE DEBUG_TO_MEM            = FALSE
++  DEFINE WOLFTPM_SMM_ENABLE      = FALSE
++  DEFINE WOLFTPM_FIPS_READY      = FALSE
++  DEFINE FIPS_CORE_HASH          = 0
+ 
+ !include OvmfPkg/Include/Dsc/OvmfTpmDefines.dsc.inc
+ 
+@@ -117,6 +120,13 @@
+   INTEL:*_*_*_CC_FLAGS = /D TDX_GUEST_SUPPORTED
+   GCC:*_*_*_CC_FLAGS = -D TDX_GUEST_SUPPORTED
+ 
++!if $(WOLFTPM_FIPS_READY) == TRUE
++  GCC:*_*_*_CC_FLAGS = -DWOLFTPM_SMM_FIPS_READY
++!if "$(FIPS_CORE_HASH)" != "0"
++  GCC:*_*_*_CC_FLAGS = -DWOLFCRYPT_FIPS_CORE_HASH_VALUE=$(FIPS_CORE_HASH)
++!endif
++!endif
++
+ !include NetworkPkg/NetworkBuildOptions.dsc.inc
+ 
+ [BuildOptions.common.EDKII.DXE_RUNTIME_DRIVER, BuildOptions.common.EDKII.DXE_DRIVER, BuildOptions.common.EDKII.UEFI_DRIVER, BuildOptions.common.EDKII.DXE_CORE, BuildOptions.common.EDKII.UEFI_APPLICATION]
+@@ -150,6 +160,14 @@
+ !include MdePkg/MdeLibs.dsc.inc
+ 
+ [LibraryClasses]
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++!if $(WOLFTPM_FIPS_READY) == TRUE
++  WolfCryptLib|WolfTpmPkg/Library/WolfCryptLib/WolfCryptLibFips.inf
++!else
++  WolfCryptLib|WolfTpmPkg/Library/WolfCryptLib/WolfCryptLib.inf
++!endif
++  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
++!endif
+   GptLib|MdeModulePkg/Library/GptLib/GptLib.inf
+   SmmRelocationLib|OvmfPkg/Library/SmmRelocationLib/SmmRelocationLib.inf
+   PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
+@@ -680,7 +698,11 @@
+   gEfiShellPkgTokenSpaceGuid.PcdShellFileOperationSize|0x20000
+ 
+ !if $(SMM_REQUIRE) == TRUE
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++  gUefiCpuPkgTokenSpaceGuid.PcdCpuSmmStackSize|0x20000
++!else
+   gUefiCpuPkgTokenSpaceGuid.PcdCpuSmmStackSize|0x4000
++!endif
+ !endif
+ 
+   # Point to the MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
+@@ -1142,6 +1164,18 @@
+       NULL|MdeModulePkg/Library/VarCheckUefiLib/VarCheckUefiLib.inf
+       NULL|MdeModulePkg/Library/VarCheckPolicyLib/VarCheckPolicyLib.inf
+   }
++!endif
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++  WolfTpmPkg/WolfTpmSmm/WolfTpmSmm.inf {
++    <LibraryClasses>
++      RngLib|MdePkg/Library/BaseRngLib/BaseRngLib.inf
++      # OVMF's own TimerLib counts in 24 bits; this one reads the TSC
++      TimerLib|PcAtChipsetPkg/Library/AcpiTimerLib/DxeAcpiTimerLib.inf
++    <PcdsFixedAtBuild>
++      gPcAtChipsetPkgTokenSpaceGuid.PcdAcpiIoPortBaseAddress|0x600
++      gPcAtChipsetPkgTokenSpaceGuid.PcdAcpiIoPciBarRegisterOffset|0x0
++  }
++  WolfTpmPkg/WolfTpmAcpi/WolfTpmAcpi.inf
+ !endif
+   MdeModulePkg/Universal/SmmCommunicationBufferDxe/SmmCommunicationBufferDxe.inf
+ 
+diff --git a/OvmfPkg/OvmfPkgX64.fdf b/OvmfPkg/OvmfPkgX64.fdf
+index 3d1d33e..4fa5d52 100644
+--- a/OvmfPkg/OvmfPkgX64.fdf
++++ b/OvmfPkg/OvmfPkgX64.fdf
+@@ -345,6 +345,10 @@ INF  OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FvbServicesSmm.inf
+ INF  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteSmm.inf
+ INF  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableSmm.inf
+ !endif
++!if $(WOLFTPM_SMM_ENABLE) == TRUE
++INF  WolfTpmPkg/WolfTpmSmm/WolfTpmSmm.inf
++INF  WolfTpmPkg/WolfTpmAcpi/WolfTpmAcpi.inf
++!endif
+ INF  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableSmmRuntimeDxe.inf
+ 
+ !else

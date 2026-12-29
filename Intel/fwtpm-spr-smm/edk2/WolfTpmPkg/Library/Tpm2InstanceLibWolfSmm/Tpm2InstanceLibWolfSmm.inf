@@ -1,0 +1,51 @@
+## @file
+#  wolfTPM firmware TPM (fwTPM) hosted in x86 System Management Mode.
+#
+#  Copyright (C) 2006-2026 wolfSSL Inc.
+#
+#  This file is part of wolfTPM.
+#
+#  wolfTPM is free software; you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation; either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  wolfTPM is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program; if not, write to the Free Software
+#  Foundation, 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Tpm2InstanceLibWolfSmm
+  FILE_GUID                      = 5f8a2896-2fe6-40e5-9038-0bc6e6e7354d
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = NULL|DXE_DRIVER
+  CONSTRUCTOR                    = Tpm2InstanceLibWolfSmmConstructor
+
+[Sources]
+  Tpm2InstanceLibWolfSmm.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  SecurityPkg/SecurityPkg.dec
+  WolfTpmPkg/WolfTpmPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gWolfTpmCrbProtocolGuid                       ## CONSUMES
+
+[Depex]
+  gWolfTpmCrbProtocolGuid
